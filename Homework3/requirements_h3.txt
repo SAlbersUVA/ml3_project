@@ -1,0 +1,6 @@
+torch
+numpy
+matplotlib
+pyyaml
+pyzstd
+# plus the 3i reader (not on PyPI): git clone https://github.com/3i-microscopes/SBReadFile22-Python

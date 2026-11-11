@@ -1,0 +1,39 @@
+{
+ "data": "C:/Users/xhd6ct/Condition_2o/alveoli_test.sldy",
+ "inspect": false,
+ "capture": null,
+ "mask": null,
+ "image_channel": null,
+ "keep_empty": false,
+ "z_range": [
+  40,
+  221
+ ],
+ "sbreadfile_dir": null,
+ "split": "auto",
+ "test_frac": 0.2,
+ "seed": 0,
+ "variants": [
+  "max",
+  "swahe"
+ ],
+ "epochs": 100,
+ "steps_per_epoch": 200,
+ "batch_size": 8,
+ "crop": 256,
+ "fg_prob": 0.5,
+ "lr": 0.001,
+ "lr_patience": 10,
+ "early_stop": 0,
+ "pos_weight": 1.0,
+ "dice_weight": 1.0,
+ "base": 16,
+ "max_val_planes": 0,
+ "device": "auto",
+ "out": "runs",
+ "plot_every": 1,
+ "swahe_mode": "rank",
+ "swahe_window": 7,
+ "swahe_tau": 0.5,
+ "swahe_checkpoint": false
+}
