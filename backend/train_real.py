@@ -1,5 +1,3 @@
-
-
 import app
 import data
 import mlp_seg
@@ -14,7 +12,7 @@ print(len(samples), "painted planes found")
 X_train, y_train, X_test, y_test = mlp_seg.build_dataset(samples)
 print("training patches:", len(X_train), " test patches:", len(X_test))
 
-params, history = mlp_seg.train(X_train, y_train, X_test, y_test)
+params, history, _ = mlp_seg.train(X_train, y_train, X_test, y_test)
 
 import numpy as np
 import matplotlib.pyplot as plt

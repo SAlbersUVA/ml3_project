@@ -32,3 +32,4 @@ venv/
 # Local data and settings
 backend/app.db
 backend/settings.json
+backend/saved_models/

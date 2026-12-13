@@ -118,10 +118,24 @@ def accuracy(params, X, y):
         return (predicted == y).float().mean().item()
 
 
-def train(X_train, y_train, X_test, y_test, steps=500, lr=0.05, on_step=None, should_stop=None):
-    """Train the network with plain gradient descent. Returns the learned parameters and loss history."""
+def train(X_train, y_train, X_test, y_test, steps=500, lr=0.05, loss_fn=None, on_step=None,
+          should_stop=None):
+    """Train the network with plain gradient descent. Returns the learned parameters, the loss
+    history, and {"final": ..., "best": ...} snapshots of the weights ("best" = lowest
+    validation loss)."""
     params = init_params()
     history = []
+    best, done, last_check = None, 0, 0
+
+    def check():
+        test_acc = accuracy(params, X_test, y_test)
+        with torch.no_grad():                                # same loss, on the held-out patches
+            val_loss = (loss_fn or bce_loss)(forward(X_test, params), y_test).item()
+        return test_acc, val_loss
+
+    def snapshot(step, val_loss, acc):
+        return {"step": step, "valLoss": val_loss, "dice": acc,
+                "weights": [p.detach().clone() for p in params]}
 
     for step in range(1, steps + 1):
         if should_stop and should_stop():                    # the Stop button was pressed
@@ -129,11 +143,17 @@ def train(X_train, y_train, X_test, y_test, steps=500, lr=0.05, on_step=None, sh
             break
 
         loss = compute_gradients(params, X_train, y_train, loss_fn)   # forward, loss, backward
+        update_params(params, lr)                            # gradient-descent step
+        history.append(loss)
+        done = step
 
         if step == 1 or step % 10 == 0 or step == steps:
-            test_acc = accuracy(params, X_test, y_test)
+            test_acc, val_loss = check()
+            last_check = step
             if on_step:
-                on_step(step, loss, test_acc)                # report progress to the web app
+                on_step(step, loss, test_acc, val_loss)      # report progress to the web app
+            if best is None or val_loss < best["valLoss"]:
+                best = snapshot(step, val_loss, test_acc)
             if step == 1 or step % 50 == 0:
                 print(f"step {step:4d}   train loss {loss:.4f}   test accuracy {test_acc:.3f}")
 
@@ -141,7 +161,13 @@ def train(X_train, y_train, X_test, y_test, steps=500, lr=0.05, on_step=None, sh
             print(f"converged at step {step}")
             break
 
-    return params, history
+    if last_check != done or done == 0:                      # stopped between checks
+        test_acc, val_loss = check()
+        if on_step and done:
+            on_step(done, history[-1], test_acc, val_loss)
+        if best is None or val_loss < best["valLoss"]:
+            best = snapshot(done, val_loss, test_acc)
+    return params, history, {"final": snapshot(done, val_loss, test_acc), "best": best}
 
 def predict_map(params, small_img):
     """Run the network on every pixel of one plane. Returns a 0..1 map the same size as the image."""

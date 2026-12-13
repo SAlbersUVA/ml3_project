@@ -622,7 +622,8 @@ def ml_train():
                      int(body.get("steps", 500)), float(body.get("lr", 0.05)),
                      body.get("filename"),
                      body.get("model", "mlp"), int(body.get("base", 16)),
-                     body.get("loss"), float(body.get("beta", 0.7)))
+                     body.get("loss"), float(body.get("beta", 0.7)),
+                     body.get("swahe_mode", "rank"))
     except Exception as e:
         return jsonify({"error": str(e)}), 400
     return jsonify(ml_job.status())
@@ -645,9 +646,22 @@ def ml_model_save():
     import ml_job
     body = request.get_json(silent=True) or {}
     try:
-        return jsonify({"saved": ml_job.save_model(body.get("name", ""))})
+        saved, paths = ml_job.save_model(body.get("name", ""))
+        return jsonify({"saved": saved, "paths": paths})
     except Exception as e:
         return jsonify({"error": str(e)}), 400
+
+
+@app.route("/api/ml/weights", methods=["POST"])
+def ml_weights():
+    """Choose which weights the model uses: "best" (lowest validation loss) or "final"."""
+    import ml_job
+    body = request.get_json(silent=True) or {}
+    try:
+        ml_job.use_weights(body.get("which", "final"))
+    except Exception as e:
+        return jsonify({"error": str(e)}), 400
+    return jsonify(ml_job.status())
 
 
 @app.route("/api/ml/models")

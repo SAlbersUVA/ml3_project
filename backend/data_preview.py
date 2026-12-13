@@ -91,7 +91,21 @@ def prediction_row(s, guess_fn):
         "mask": png_url(overlay, "RGBA"),
         "painted": [], "unpainted": [], "paintedStrip": None, "unpaintedStrip": None,
         "guess": guess, "guessMask": guess_mask, "dice": dice,
+        "paintedPct": float(100 * (mask > 0).mean()),   # for the "(X% painted)" title
     }
+
+
+def validation_set(held_samples, guess_fn, n_show=12):
+    """Every held-out (validation) plane is predicted, for the average Dice; up to n_show of
+    them, evenly spaced through the stack, come back as image / mask / prediction rows."""
+    held = sorted(held_samples, key=lambda s: (s["filename"], int(s["plane"])))
+    if not held:
+        return {"rows": [], "meanDice": None, "count": 0}
+    guesses = [guess_fn(s["img"].astype(np.float32)) for s in held]
+    dices = [guess_outputs(g, s["mask"])[2] for g, s in zip(guesses, held)]
+    show = sorted(set(np.linspace(0, len(held) - 1, min(n_show, len(held))).round().astype(int).tolist()))
+    rows = [prediction_row(held[i], lambda img, g=guesses[i]: g) for i in show]
+    return {"rows": rows, "meanDice": float(np.mean(dices)), "count": len(held)}
 
 
 def unpainted_rows(load_volume, filename, painted_keys, guess_fn, n_planes):
@@ -99,7 +113,9 @@ def unpainted_rows(load_volume, filename, painted_keys, guess_fn, n_planes):
     vol = load_volume(filename)
     free = [z for z in range(vol.shape[0]) if (filename, z) not in painted_keys]
     rows = []
-    for z in np.random.permutation(free)[:n_planes]:
+    # evenly spaced through the stack and in order, so the figure stays the same between refreshes
+    show = [free[i] for i in sorted(set(np.linspace(0, len(free) - 1, min(n_planes, len(free))).round().astype(int).tolist()))] if free else []
+    for z in show:
         img = data.normalize(data.shrink(vol[int(z)], data.DOWNSCALE))
         guess, guess_mask, _ = guess_outputs(guess_fn(img))
         rows.append({
@@ -117,8 +133,8 @@ def unpainted_rows(load_volume, filename, painted_keys, guess_fn, n_planes):
 
 def build_preview(db_path, load_volume, n_planes=3, n_patches=6, patch=7,
                   guess_fn=None, test_keys=(), painted_keys=(), mode=None, filename=None):
-    """Returns two lists: 'planes' (training planes, no predictions) and
-    'predictions' (held-out planes and never-painted planes, with the network's guesses)."""
+    """Returns 'planes' (training planes, no predictions), 'validation' (held-out painted
+    planes with the network's guesses and Dice) and 'predictions' (never-painted planes)."""
     patch = max(3, min(31, patch)) // 2 * 2 + 1   # keep it odd, between 3 and 31
 
     samples = data.collect_annotation_samples(db_path, load_volume, filename=filename)
@@ -133,17 +149,19 @@ def build_preview(db_path, load_volume, n_planes=3, n_patches=6, patch=7,
     chosen = np.random.permutation(len(train_samples))[:n_planes]
     planes = [training_row(train_samples[int(i)], patch, n_patches) for i in chosen]
 
-    predictions = []
+    predictions = []                 # planes that were never painted
+    validation = {"rows": [], "meanDice": None, "count": 0}
     if guess_fn is not None:
-        predictions = [prediction_row(s, guess_fn) for s in held_samples]
+        validation = validation_set(held_samples, guess_fn)
         names = [filename] if filename else sorted({f for f, _ in painted_keys})
         if names:
-            predictions += unpainted_rows(load_volume, names[0], painted_keys, guess_fn, n_planes)
+            predictions = unpainted_rows(load_volume, names[0], painted_keys, guess_fn, n_planes)
 
     return {
         "downscale": data.DOWNSCALE,
         "patchSize": patch,
         "totalPlanes": len(samples),
         "planes": planes,
+        "validation": validation,
         "predictions": predictions,
     }

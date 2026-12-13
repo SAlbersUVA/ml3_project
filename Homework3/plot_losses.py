@@ -13,8 +13,11 @@ import os
 
 import matplotlib
 
-COLORS = {"max": "#534AB7", "swahe": "#D85A30"}
-LABELS = {"max": "Max pool", "swahe": "SWAHE pool"}
+COLORS = {"max": "#534AB7", "swahe": "#D85A30", "convnext": "#D4537E", "vit": "#1D9E75",
+          "vit_kd": "#0F6E56", "swin": "#378ADD", "swin_kd": "#0C447C"}
+LABELS = {"max": "U-Net, max pool", "swahe": "U-Net, SWAHE pool", "convnext": "ConvNeXt-UNet",
+          "vit": "Vision transformer", "vit_kd": "Vision transformer + teacher",
+          "swin": "Swin-UNet", "swin_kd": "Swin-UNet + teacher"}
 
 
 def read_history(path: str) -> dict[str, list[float]]:
@@ -57,7 +60,17 @@ def plot_run(run_dir: str, out: str | None = None, show: bool = False) -> str:
         ax2.plot(ep, h["val_dice"], color=c, lw=1.8, label=lab)
 
     xname = "Training step" if all("step" in h for h in runs.values()) else "Epoch"
-    ax1.set(title="Training and validation loss (BCE + Dice)", xlabel=xname, ylabel="Loss")
+    loss_name = "BCE + Dice"
+    try:
+        import json
+        with open(os.path.join(run_dir, "args.json")) as f:
+            targs = json.load(f)
+        loss_name = {"bce_dice": "BCE + Dice", "dice": "Dice", "bce": "BCE",
+                     "tversky": f"Tversky, beta = {targs.get('beta', 0.7):g}"}.get(
+                         targs.get("loss", "bce_dice"), targs.get("loss"))
+    except (OSError, ValueError):
+        pass
+    ax1.set(title=f"Training and validation loss ({loss_name})", xlabel=xname, ylabel="Loss")
     ax2.set(title="Validation Dice", xlabel=xname, ylabel="Dice", ylim=(0, 1))
     for ax in (ax1, ax2):
         ax.grid(alpha=0.25)

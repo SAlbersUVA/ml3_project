@@ -21,16 +21,21 @@ def safe_name(name):
     return re.sub(r"[^A-Za-z0-9_\-]+", "_", name or "").strip("_") or "model"
 
 
-def save(name, kind, weights, config, metric, history, test_keys, painted_keys, copy_dir=None):
+def save(name, kind, weights, config, metric, history, test_keys, painted_keys, copy_dir=None,
+         versions=None, active="final"):
+    """`weights` are the ones in use; `versions` keeps both the "final" and the "best"
+    (lowest validation loss) weights so either can be chosen after loading."""
     os.makedirs(SAVE_DIR, exist_ok=True)
     name = safe_name(name)
     torch.save(
         {
-            "kind": kind,                          # "mlp" or "unet"
-            "weights": weights,                    # MLP: [W1, b1, W2, b2]   U-Net: its state_dict
+            "kind": kind,                          # "mlp", or a name from seg_models.MODELS
+            "weights": weights,                    # MLP: [W1, b1, W2, b2]   other models: their state_dict
             "config": config,
             "test_keys": [list(k) for k in sorted(test_keys)],        # planes held out from training
             "painted_keys": [list(k) for k in sorted(painted_keys)],  # every plane that was painted
+            "versions": {k: v for k, v in (versions or {}).items() if v},  # final and best weights
+            "active": active,                      # which of them `weights` is
         },
         os.path.join(SAVE_DIR, name + ".pt"),
     )
@@ -40,6 +45,9 @@ def save(name, kind, weights, config, metric, history, test_keys, painted_keys, 
         "config": config,
         "metric": metric,
         "history": history,
+        "weights": {"active": active,
+                    "versions": {k: {"step": v["step"], "valLoss": v["valLoss"], "dice": v["dice"]}
+                                 for k, v in (versions or {}).items() if v}},
         "saved": time.strftime("%Y-%m-%d %H:%M"),
     }
     with open(os.path.join(SAVE_DIR, name + ".json"), "w") as f:
@@ -72,7 +80,9 @@ def list_models():
         if file.endswith(".json") and os.path.exists(os.path.join(SAVE_DIR, file[:-5] + ".pt")):
             with open(os.path.join(SAVE_DIR, file)) as f:
                 info = json.load(f)
-            models.append({k: info[k] for k in ("name", "kind", "config", "metric", "saved")})
+            entry = {k: info[k] for k in ("name", "kind", "config", "metric", "saved")}
+            entry["history"] = info.get("history", [])        # for the loss-curve comparison
+            models.append(entry)
     return sorted(models, key=lambda m: m["saved"], reverse=True)
 
 

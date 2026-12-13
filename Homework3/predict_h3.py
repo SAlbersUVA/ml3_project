@@ -4,7 +4,7 @@
     python predict_h3.py runs/20261109-214028 --first 6
     python predict_h3.py runs/20261109-214028 --planes 0 10 20 30 --show
 
-Uses best.pt of every model in the run (max and/or swahe) and the same file,
+Uses best.pt of every model in the run (max, swahe, convnext, vit, swin and the *_kd students) and the same file,
 capture, channel, mask and shrink factor as training (from args.json). Each row
 is one plane: the image, the SlideBook mask, then each model's prediction with
 its Dice score. Titles say whether the plane was used for training, for testing,
@@ -21,34 +21,34 @@ import numpy as np
 import torch
 
 from data_h3 import _resolve, normalize, open_sldy, shrink
-from unet_h3 import UNet
+from models_h3 import LABELS, VARIANTS, make_model
 
-COLORS = {"max": (0.33, 0.29, 0.72), "swahe": (0.85, 0.35, 0.19)}
-LABELS = {"max": "Max pool", "swahe": "SWAHE pool"}
+COLORS = {"max": (0.33, 0.29, 0.72), "swahe": (0.85, 0.35, 0.19), "convnext": (0.83, 0.33, 0.49),
+          "vit": (0.11, 0.62, 0.46), "vit_kd": (0.06, 0.43, 0.34),
+          "swin": (0.22, 0.54, 0.87), "swin_kd": (0.05, 0.27, 0.49)}
 
 
 def load_models(run_dir):
     models = {}
-    for variant in ("max", "swahe"):
+    for variant in VARIANTS:
         path = os.path.join(run_dir, variant, "best.pt")
         if not os.path.isfile(path):
             continue
         ck = torch.load(path, map_location="cpu", weights_only=False)
-        cfg = ck["config"]
-        net = UNet(base=cfg["base"], pool=variant, swahe_mode=cfg.get("swahe_mode", "rank"),
-                   swahe_window=cfg.get("swahe_window", 7), swahe_tau=cfg.get("swahe_tau", 0.5))
+        net = make_model(variant, ck["config"])
         net.load_state_dict(ck["weights"])
         net.eval()
         models[variant] = (net, ck.get("step"))
     if not models:
-        raise SystemExit(f"no max/best.pt or swahe/best.pt under {run_dir}")
+        raise SystemExit(f"no <model>/best.pt under {run_dir}")
     return models
 
 
 @torch.no_grad()
 def predict(net, img):
     h, w = img.shape
-    padded = np.pad(img.astype(np.float32), ((0, (-h) % 8), (0, (-w) % 8)), mode="reflect")
+    m = getattr(net, "size_multiple", 8)
+    padded = np.pad(img.astype(np.float32), ((0, (-h) % m), (0, (-w) % m)), mode="reflect")
     return torch.sigmoid(net(torch.from_numpy(padded)[None, None]))[0, 0, :h, :w].numpy()
 
 
